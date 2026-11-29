@@ -21,6 +21,14 @@ public class Asignacion {
     public Turno getTurno() { return turno; }
     public EstadoAsignacion getEstado() { return estado; }
 
+
+    public boolean esVigente() {
+        return estado == EstadoAsignacion.Propuesta || estado == EstadoAsignacion.Confirmada;
+    }
+    public void marcarAfectada() { this.estado = EstadoAsignacion.Afectada; }
+    public void marcarReemplazada() { this.estado = EstadoAsignacion.Reemplazada; }
+
+
     @Override
     public String toString() {
         return trabajador.getNombre() + " -> T" + turno.getIdTurno() + " [" + estado + "]";

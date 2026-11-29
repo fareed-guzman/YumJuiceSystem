@@ -209,8 +209,9 @@ public class GestorTurnos {
         double horas = 0;
 
         for (Asignacion a : asignaciones) {
+            //cambio ver si esta bien
 
-            if (a.getTrabajador() == t && enSemana(a.getTurno(), lunes, domingo)) {
+            if (a.getTrabajador() == t && a.esVigente() && enSemana(a.getTurno(), lunes, domingo)) {
                 horas = horas + a.totalHoras();
             }
         }
@@ -221,7 +222,7 @@ public class GestorTurnos {
     public List<Asignacion> asignacionesVigentesDe(Trabajador t) {
         List<Asignacion> lista = new ArrayList<>();
         for (Asignacion a : asignaciones) {
-            if (a.getTrabajador() == t) {
+            if (a.getTrabajador() == t && a.esVigente()) {
                 lista.add(a);
             }
         }
@@ -235,12 +236,12 @@ public class GestorTurnos {
     public List<Asignacion> getAsignaciones() {
         return asignaciones;
     }
-    private int contarVigentes(Turno turno) {
+    public int contarVigentes(Turno turno) {
 
         int n = 0;
 
         for (Asignacion a : asignaciones) {
-            if (a.getTurno() == turno) {
+            if (a.getTurno() == turno && a.esVigente()) {
                 n++;
             }
         }

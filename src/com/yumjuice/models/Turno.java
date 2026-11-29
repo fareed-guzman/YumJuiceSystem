@@ -1,6 +1,8 @@
+
 package com.yumjuice.models;
 
 import com.yumjuice.exceptions.DatoInvalidoException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -13,19 +15,42 @@ public class Turno {
     private final LocalTime horaFin;
     private final int personalRequerido;
 
-    public Turno(int idTurno, LocalDate fecha, LocalTime horaInicio, LocalTime horaFin, int personalRequerido)
-            throws DatoInvalidoException {
+    private static final double DURACION_MAXIMA_HORAS = 8.0;
+
+    public Turno(int idTurno, LocalDate fecha,
+                 LocalTime horaInicio, LocalTime horaFin,
+                 int personalRequerido) throws DatoInvalidoException {
+
+        if (idTurno <= 0) {
+            throw new DatoInvalidoException("El ID del turno debe ser positivo.");
+        }
 
         if (fecha == null || horaInicio == null || horaFin == null) {
-            throw new DatoInvalidoException("La fecha, la hora de inicio y la hora de fin son obligatorias.");
+            throw new DatoInvalidoException(
+                    "La fecha y las horas del turno son obligatorias."
+            );
         }
 
         if (!horaFin.isAfter(horaInicio)) {
-            throw new DatoInvalidoException("La hora de fin debe ser posterior a la hora de inicio.");
+            throw new DatoInvalidoException(
+                    "La hora de fin debe ser posterior a la hora de inicio."
+            );
+        }
+
+        double duracion = Duration.between(
+                horaInicio, horaFin
+        ).toMinutes() / 60.0;
+
+        if (duracion > DURACION_MAXIMA_HORAS) {
+            throw new DatoInvalidoException(
+                    "El turno no puede superar las 8 horas."
+            );
         }
 
         if (personalRequerido < 1) {
-            throw new DatoInvalidoException("El personal requerido debe ser al menos 1.");
+            throw new DatoInvalidoException(
+                    "Debe requerirse al menos un trabajador."
+            );
         }
 
         this.idTurno = idTurno;
@@ -40,66 +65,47 @@ public class Turno {
     }
 
     public LocalDateTime fin() {
-
         return LocalDateTime.of(fecha, horaFin);
     }
 
     public double duracionHoras() {
-
-        int inicio = horaInicio.getHour() * 60 + horaInicio.getMinute();
-        int fin = horaFin.getHour() * 60 + horaFin.getMinute();
-        return (fin - inicio) / 60.0;
+        return Duration.between(inicio(), fin()).toMinutes() / 60.0;
     }
 
     public boolean seSuperpone(Turno otro) {
-
-        if (!fecha.equals(otro.fecha)) {
+        if (otro == null) {
             return false;
         }
 
-        int inicio1 = horaInicio.getHour() * 60 + horaInicio.getMinute();
-
-        int fin1 = horaFin.getHour() * 60 + horaFin.getMinute();
-
-        int inicio2 = otro.horaInicio.getHour() * 60 + otro.horaInicio.getMinute();
-
-        int fin2 = otro.horaFin.getHour() * 60 + otro.horaFin.getMinute();
-
-        if (inicio1 < fin2 && inicio2 < fin1) {
-            return true;
-        } else {
-            return false;
-        }
+        return inicio().isBefore(otro.fin())
+                && otro.inicio().isBefore(fin());
     }
 
     public int getIdTurno() {
-
         return idTurno;
     }
 
     public LocalDate getFecha() {
-
         return fecha;
     }
 
     public LocalTime getHoraInicio() {
-
         return horaInicio;
     }
 
     public LocalTime getHoraFin() {
-
         return horaFin;
     }
 
     public int getPersonalRequerido() {
-
         return personalRequerido;
     }
 
     @Override
     public String toString() {
-        return "T" + idTurno + " " + fecha + " " + horaInicio + "-" + horaFin + " (requiere " + personalRequerido + ")";
+        return "Turno " + idTurno
+                + " | Fecha: " + fecha
+                + " | Horario: " + horaInicio + " - " + horaFin
+                + " | Personal requerido: " + personalRequerido;
     }
 }
-

@@ -2,6 +2,7 @@ package com.yumjuice.models;
 
 public enum EstadoAsignacion {
     Propuesta,
-    Confirmada
-
+    Confirmada,
+    Afectada,
+    Reemplazada
 }

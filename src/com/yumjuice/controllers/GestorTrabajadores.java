@@ -1,4 +1,3 @@
-
 package com.yumjuice.controllers;
 
 import com.yumjuice.exceptions.DatoInvalidoException;
@@ -57,8 +56,8 @@ public class GestorTrabajadores {
             for (int j = i + 1; j < lista.size(); j++) {
                 if (lista.get(i).getIdTrabajador() > lista.get(j).getIdTrabajador()) {
                     Trabajador aux = lista.get(i);
-                    lista.set(i,lista.get(j));
-                    lista.set(j,aux);
+                    lista.set(i, lista.get(j));
+                    lista.set(j, aux);
                 }
             }
         }
