@@ -9,6 +9,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public class Ventana {
@@ -72,14 +73,16 @@ public class Ventana {
     private final List<Disponibilidad> disponibilidades = new ArrayList<>();
     private final List<Turno> propuesta = new ArrayList<>();
     private final List<Turno> turnos = new ArrayList<>();
+    private final List<TurnoRequerido> turnosRequeridos = new ArrayList<>();
     private final DefaultTableModel modeloPropuesta = crearModelo(new String[]{"Día", "Trabajador", "Desde", "Hasta"});
-    private final DefaultTableModel modeloTurnos = crearModelo(new String[]{"Fecha / Día", "Trabajador", "Inicio", "Fin", "Estado"});
+    private final DefaultTableModel modeloTurnos = crearModelo(new String[]{"Fecha / Día", "Inicio", "Fin", "Personas requeridas", "Asignados", "Estado"});
 
     public Ventana() {
 
         for (String d : Dias) {
             cmbDia.addItem(d);
         }
+        chkEstado.setSelected(true);
 
         if (tblPropuesta != null) {
             tblPropuesta.setModel(modeloPropuesta);
@@ -174,9 +177,22 @@ public class Ventana {
             @Override
             public void actionPerformed(ActionEvent e) {
 
-                String idPersonal = textField2.getText().trim();
-                if (txtFechaTurno.getText().trim().isEmpty() || idPersonal.isEmpty()) {
-                    mensaje("Completa Fecha, Inicio, Fin y Personal (Id del trabajador).");
+                String textoPersonal = textField2.getText().trim();
+                if (txtFechaTurno.getText().trim().isEmpty() || txtInicio.getText().trim().isEmpty()
+                        || txtFin.getText().trim().isEmpty() || textoPersonal.isEmpty()) {
+                    mensaje("Completa Fecha, Inicio, Fin y Personal (cantidad de personas requeridas).");
+                    return;
+                }
+
+                int requeridos;
+                try {
+                    requeridos = Integer.parseInt(textoPersonal);
+                } catch (NumberFormatException ex) {
+                    mensaje("Personal debe ser un número entero (cuántas personas necesita el turno).");
+                    return;
+                }
+                if (requeridos < 1) {
+                    mensaje("El personal requerido debe ser al menos 1.");
                     return;
                 }
 
@@ -196,27 +212,8 @@ public class Ventana {
                     return;
                 }
 
-                Trabajador t = buscarTrabajador(idPersonal);
-                if (t == null) {
-                    mensaje("No existe un trabajador con el Id " + idPersonal);
-                    return;
-                }
-
-                Turno nuevo = new Turno(fecha, t, inicio, fin, "Pendiente");
-                Turno choque = buscarChoqueTurno(nuevo);
-                if (choque != null) {
-                    mensaje("Se cruza con otro turno de " + t.nombre + ": "
-                            + choque.fechaTexto + " " + hora(choque.inicio) + " - " + hora(choque.fin));
-                    return;
-                }
-                for (Disponibilidad d : disponibilidades) {
-                    if (d.trabajador == t && d.dia.equals(nuevo.dia) && seCruzan(inicio, fin, d.desde, d.hasta)) {
-                        mensaje("El " + nuevo.fechaTexto + " es " + nuevo.dia + " y se cruza con la disponibilidad de " + t.nombre + ": " + d.dia + " " + hora(d.desde) + " - " + hora(d.hasta));
-                        return;
-                    }
-                }
-
-                turnos.add(nuevo);
+                TurnoRequerido nuevo = new TurnoRequerido(fecha, inicio, fin, requeridos);
+                turnosRequeridos.add(nuevo);
                 actualizarTablaTurnos();
 
                 txtFechaTurno.setText("");
@@ -225,7 +222,8 @@ public class Ventana {
                 textField2.setText("");
 
                 mensaje("Turno registrado: " + nuevo.fechaTexto + " (" + nuevo.dia + ") | "
-                        + hora(inicio) + " - " + hora(fin) + " | " + t.nombre);
+                        + hora(inicio) + " - " + hora(fin) + " | requiere " + requeridos + " persona(s).\n"
+                        + "Pulsa Generar para cubrirlo con las disponibilidades.");
             }
         });
 
@@ -233,6 +231,10 @@ public class Ventana {
             @Override
             public void actionPerformed(ActionEvent e) {
 
+                if (turnosRequeridos.isEmpty()) {
+                    mensaje("No hay turnos registrados. Registra al menos uno en Turno.");
+                    return;
+                }
                 if (disponibilidades.isEmpty()) {
                     mensaje("No hay disponibilidades registradas. Agrega al menos una.");
                     return;
@@ -240,35 +242,45 @@ public class Ventana {
 
                 propuesta.clear();
                 modeloPropuesta.setRowCount(0);
-                StringBuilder diasVacios = new StringBuilder();
+                StringBuilder sinCubrir = new StringBuilder();
                 StringBuilder resumen = new StringBuilder();
 
-                for (String dia : Dias) {
-                    boolean hayAlguien = false;
+                List<TurnoRequerido> ordenados = new ArrayList<>(turnosRequeridos);
+                ordenados.sort(Comparator.comparing((TurnoRequerido r) -> r.fecha).thenComparing(r -> r.inicio));
 
-                    for (Disponibilidad d : disponibilidades) {
-                        if (d.dia.equals(dia) && d.trabajador.activo) {
-                            propuesta.add(new Turno(dia, d.trabajador, d.desde, d.hasta, "Propuesto"));
-                            modeloPropuesta.addRow(new Object[]{dia, d.trabajador.nombre, hora(d.desde), hora(d.hasta)});
-                            hayAlguien = true;
+                for (TurnoRequerido req : ordenados) {
+                    int faltan = req.requeridos - contarConfirmados(req);
+                    if (faltan <= 0) continue;
 
-                            if (resumen.length() > 0) resumen.append(" | ");
-                            resumen.append(dia).append(": ").append(d.trabajador.nombre).append(" ").append(hora(d.desde)).append("-").append(hora(d.hasta));
-                        }
+                    List<Trabajador> candidatos = new ArrayList<>();
+                    for (Trabajador t : trabajadores) {
+                        if (puedeCubrir(t, req)) candidatos.add(t);
+                    }
+                    candidatos.sort(Comparator.comparingDouble((Trabajador t) -> horasAsignadas(t)).thenComparing(t -> t.id));
+
+                    for (Trabajador elegido : candidatos) {
+                        if (faltan <= 0) break;
+
+                        propuesta.add(new Turno(req, elegido, "Propuesto"));
+                        modeloPropuesta.addRow(new Object[]{req.fechaTexto + " (" + req.dia + ")", elegido.nombre, hora(req.inicio), hora(req.fin)});
+                        if (resumen.length() > 0) resumen.append(" | ");
+                        resumen.append(req.dia).append(": ").append(elegido.nombre).append(" ").append(hora(req.inicio)).append("-").append(hora(req.fin));
+                        faltan--;
                     }
 
-                    if (!hayAlguien) {
-                        modeloPropuesta.addRow(new Object[]{dia, "(sin personal)", "", ""});
-                        if (diasVacios.length() > 0) diasVacios.append(", ");
-                        diasVacios.append(dia);
+                    if (faltan > 0) {
+                        modeloPropuesta.addRow(new Object[]{req.fechaTexto + " (" + req.dia + ")", "(sin cubrir: faltan " + faltan + ")", hora(req.inicio), hora(req.fin)});
+                        sinCubrir.append("\n- ").append(req.fechaTexto).append(" ").append(hora(req.inicio)).append("-").append(hora(req.fin))
+                                .append(": faltan ").append(faltan).append(" persona(s)");
                     }
                 }
 
                 txtLunes.setText(resumen.toString());
+                actualizarTablaTurnos();
 
-                String texto = "Propuesta generada con " + propuesta.size() + " turno(s).";
-                if (diasVacios.length() > 0) {
-                    texto += "\nDías sin personal: " + diasVacios;
+                String texto = "Propuesta generada con " + propuesta.size() + " asignación(es).";
+                if (sinCubrir.length() > 0) {
+                    texto += "\nTurnos sin cubrir del todo (nadie disponible o con cruce):" + sinCubrir;
                 }
                 texto += "\nSi está bien, pulsa Confirmar.";
                 mensaje(texto);
@@ -316,6 +328,7 @@ public class Ventana {
                 propuesta.clear();
                 modeloPropuesta.setRowCount(0);
                 txtLunes.setText("");
+                actualizarTablaTurnos();
                 if (txtAvisos != null) txtAvisos.setText("");
                 System.out.println("Propuesta limpiada.");
             }
@@ -402,10 +415,81 @@ public class Ventana {
 
     private void actualizarTablaTurnos() {
         modeloTurnos.setRowCount(0);
-        for (Turno t : turnos) {
-            String fecha = (t.fechaReal != null) ? t.fechaTexto + " (" + t.dia + ")" : t.dia;
-            modeloTurnos.addRow(new Object[]{fecha, t.trabajador.nombre, hora(t.inicio), hora(t.fin), t.estado});
+        for (TurnoRequerido r : turnosRequeridos) {
+            int confirmados = 0;
+            int propuestos = 0;
+            StringBuilder nombres = new StringBuilder();
+            for (Turno t : turnos) {
+                if (t.origen == r) {
+                    if (nombres.length() > 0) nombres.append(", ");
+                    nombres.append(t.trabajador.nombre);
+                    confirmados++;
+                }
+            }
+            for (Turno t : propuesta) {
+                if (t.origen == r) {
+                    if (nombres.length() > 0) nombres.append(", ");
+                    nombres.append(t.trabajador.nombre).append(" (propuesto)");
+                    propuestos++;
+                }
+            }
+
+            String estado;
+            if (confirmados >= r.requeridos) {
+                estado = "Cubierto";
+            } else if (confirmados + propuestos >= r.requeridos) {
+                estado = "Propuesto";
+            } else if (confirmados + propuestos == 0) {
+                estado = "Vacío";
+            } else {
+                estado = "Parcial";
+            }
+
+            modeloTurnos.addRow(new Object[]{
+                    r.fechaTexto + " (" + r.dia + ")", hora(r.inicio), hora(r.fin), r.requeridos,
+                    nombres.length() == 0 ? "-" : nombres.toString(), estado});
         }
+    }
+
+    private int contarConfirmados(TurnoRequerido req) {
+        int n = 0;
+        for (Turno t : turnos) {
+            if (t.origen == req) n++;
+        }
+        return n;
+    }
+
+    private double horasAsignadas(Trabajador t) {
+        double horas = 0;
+        for (Turno tu : turnos) {
+            if (tu.trabajador == t) horas += (aMinutos(tu.fin) - aMinutos(tu.inicio)) / 60.0;
+        }
+        for (Turno tu : propuesta) {
+            if (tu.trabajador == t) horas += (aMinutos(tu.fin) - aMinutos(tu.inicio)) / 60.0;
+        }
+        return horas;
+    }
+
+    private boolean puedeCubrir(Trabajador t, TurnoRequerido req) {
+        if (!t.activo) return false;
+
+        boolean disponible = false;
+        for (Disponibilidad d : disponibilidades) {
+            if (d.trabajador == t && d.dia.equals(req.dia)
+                    && !d.desde.isAfter(req.inicio) && !d.hasta.isBefore(req.fin)) {
+                disponible = true;
+                break;
+            }
+        }
+        if (!disponible) return false;
+
+        for (Turno tu : turnos) {
+            if (tu.trabajador == t && tu.fechaReal.equals(req.fecha) && seCruzan(req.inicio, req.fin, tu.inicio, tu.fin)) return false;
+        }
+        for (Turno tu : propuesta) {
+            if (tu.trabajador == t && tu.fechaReal.equals(req.fecha) && seCruzan(req.inicio, req.fin, tu.inicio, tu.fin)) return false;
+        }
+        return true;
     }
 
     private static DefaultTableModel crearModelo(String[] columnas) {
@@ -458,7 +542,26 @@ public class Ventana {
         }
     }
 
+    static class TurnoRequerido {
+        LocalDate fecha;
+        String fechaTexto;
+        String dia;
+        LocalTime inicio;
+        LocalTime fin;
+        int requeridos;
+
+        TurnoRequerido(LocalDate fecha, LocalTime inicio, LocalTime fin, int requeridos) {
+            this.fecha = fecha;
+            this.fechaTexto = fecha.format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
+            this.dia = diaDeLaSemana(fecha);
+            this.inicio = inicio;
+            this.fin = fin;
+            this.requeridos = requeridos;
+        }
+    }
+
     static class Turno {
+        TurnoRequerido origen;
         LocalDate fechaReal;
         String fechaTexto;
         String dia;
@@ -475,6 +578,11 @@ public class Ventana {
             this.inicio = inicio;
             this.fin = fin;
             this.estado = estado;
+        }
+
+        Turno(TurnoRequerido req, Trabajador trabajador, String estado) {
+            this(req.fecha, trabajador, req.inicio, req.fin, estado);
+            this.origen = req;
         }
 
         Turno(String dia, Trabajador trabajador, LocalTime inicio, LocalTime fin, String estado) {
