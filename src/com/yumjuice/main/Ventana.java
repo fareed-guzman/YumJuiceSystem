@@ -12,38 +12,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Ventana {
-    private JPanel TRABAJADOR;
-    private JPanel DISPONIBILIDAD;
-    private JPanel PROPUESTASEMANAL;
     JPanel Ventana;
+    private JTabbedPane tabbedPane1;
     private JTextField txtId;
     private JTextField txtNombre;
     private JTextField txtCargo;
-    private JLabel lblId;
-    private JLabel lblNombre;
-    private JLabel lblCargo;
     private JCheckBox chkEstado;
-    private JLabel lblEstado;
     private JButton btnRegistrarTrabajador;
     private JComboBox cmbTrabajador;
-    private JLabel lblTrabajador;
-    private JLabel lblDia;
     private JComboBox cmbDia;
-    private JLabel lblDesde;
     private JTextField txtDesde;
-    private JLabel lblHasta;
     private JTextField txtHasta;
     private JButton btnagregarDisponibilidad;
-    private JLabel lblFecha;
     private JTextField txtFechaTurno;
-    private JLabel lblInicio;
     private JTextField txtInicio;
     private JTextField txtFin;
-    private JLabel txtPersonal;
     private JTextField textField2;
-    private JPanel TURNO;
     private JButton btnRegistrarTurno;
-    private JLabel lblHorarios;
     private JTextField txtLunes;
     private JButton btnGenerar;
     private JButton btnConfirmar;
@@ -51,10 +36,44 @@ public class Ventana {
     private JTable tblPropuesta;
     private JTable tblTurnos;
     private JTextArea txtAvisos;
-    private JLabel lblMensajes;
-    private JPanel TURNOSYESTADO;
     private JLabel lblTurnosYEstado;
     private JTable tblTurno;
+    private JPanel TRABAJADOR;
+    private JLabel lblId;
+    private JLabel lblNombre;
+    private JLabel lblCargo;
+    private JLabel lblEstado;
+    private JPanel DISPONIBILIDAD;
+    private JLabel lblTrabajador;
+    private JLabel lblDia;
+    private JLabel lblDesde;
+    private JLabel lblHasta;
+    private JPanel PROPUESTASEMANAL;
+    private JLabel lblHorarios;
+    private JLabel lblMensajes;
+    private JPanel TURNO;
+    private JLabel lblFecha;
+    private JLabel lblInicio;
+    private JLabel txtPersonal;
+    private JPanel TURNOSYESTADO;
+    private JTextField txtTrabajador;
+    private JTextField txtFechaInicio;
+    private JTextField txtFechaFin;
+    private JComboBox cmbMotivo;
+    private JComboBox cmbEstado;
+    private JButton btnRegistrarAusencia;
+    private JTable tblSolicitudesCobertura;
+    private JScrollPane spSolicitudesCobertura;
+    private JButton btnBuscarCandidatos;
+    private JButton btnGenerarCobertura;
+    private JLabel lblEstadoTexto;
+    private JLabel lblEstadoCobertura;
+    private JTable tblTurnosAfectados;
+    private JScrollPane spTurnos;
+    private JScrollPane spCandidatos;
+    private JTable tblCandidatos;
+    private JScrollPane spMensajes;
+    private JTextArea txtAreaMensajes;
     private JTextArea txtAviso;
 
     private static final String[] Dias =
@@ -320,6 +339,25 @@ public class Ventana {
                 System.out.println("Propuesta limpiada.");
             }
         });
+        btnRegistrarAusencia.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+
+            }
+        });
+        btnGenerarCobertura.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+
+            }
+        });
+        btnBuscarCandidatos.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+
+            }
+        });
+
     }
 
     private Trabajador buscarTrabajador(String id) {
@@ -486,5 +524,13 @@ public class Ventana {
             this.fin = fin;
             this.estado = estado;
         }
+    }
+
+    public static void main(String[] args) {
+        JFrame frame = new JFrame("Ventana");
+        frame.setContentPane(new Ventana().Ventana);
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.pack();
+        frame.setVisible(true);
     }
 }
