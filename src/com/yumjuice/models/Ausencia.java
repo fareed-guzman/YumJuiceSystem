@@ -1,72 +1,86 @@
 package com.yumjuice.models;
 
-import com.yumjuice.exceptions.DatoInvalidoException;
+import com.yumjuice.exceptions.ReglaNegocioException;
+
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 
+/**
+ * Ausencia de un trabajador entre dos fechas. Si "horas" es null cubre el día
+ * completo; si no, solo ese rango en cada día del período.
+ * El motivo (lo que dice el trabajador) y la justificación (lo que decide la
+ * gerente) son datos independientes.
+ */
 public class Ausencia {
-    private final int idAusencia;
+
+    public enum Motivo { ENFERMEDAD, CALAMIDAD_DOMESTICA, FUERZA_MAYOR, PERMISO_AUTORIZADO, SIN_MOTIVO }
+
+    public enum Justificacion { PENDIENTE, ACEPTADA, RECHAZADA }
+
+    private final int id;
     private final Trabajador trabajador;
-    private final LocalDate fechaInicio;
-    private final LocalDate fechaFin;
-    private final MotivoAusencia motivo;
-    private EstadoJustificacion estadoJustificacion;
-    private final String documentoRespaldo;
+    private final LocalDate desde;
+    private final LocalDate hasta;
+    private final RangoHorario horas;
+    private final Motivo motivo;
+    private Justificacion justificacion;
+    private final String documento;
 
-    public Ausencia(int idAusencia, Trabajador trabajador, LocalDate fechaInicio, LocalDate fechaFin,
-                    MotivoAusencia motivo, EstadoJustificacion estadoJustificacion, String documentoRespaldo)
-            throws DatoInvalidoException {
-
-        if (trabajador == null) {
-            throw new DatoInvalidoException("El trabajador de la ausencia es obligatorio.");
-        }
-        if (fechaInicio == null || fechaFin == null) {
-            throw new DatoInvalidoException("La fecha de inicio y la fecha de fin son obligatorias.");
-        }
-        if (fechaFin.isBefore(fechaInicio)) {
-            throw new DatoInvalidoException("La fecha de fin no puede ser anterior a la fecha de inicio.");
-        }
-        if (motivo == null) {
-            throw new DatoInvalidoException("El motivo de la ausencia es obligatorio.");
-        }
-        if (estadoJustificacion == null) {
-            throw new DatoInvalidoException("El estado de justificación es obligatorio.");
-        }
-
-        this.idAusencia = idAusencia;
+    public Ausencia(int id, Trabajador trabajador, LocalDate desde, LocalDate hasta, RangoHorario horas,
+                    Motivo motivo, Justificacion justificacion, String documento) {
+        if (trabajador == null || desde == null || hasta == null || motivo == null || justificacion == null)
+            throw new ReglaNegocioException("DATOS-OBLIGATORIOS", "Complete trabajador, fechas, motivo y estado de justificación.");
+        if (hasta.isBefore(desde))
+            throw new ReglaNegocioException("FECHAS", "La fecha de fin no puede ser anterior a la de inicio.");
+        this.id = id;
         this.trabajador = trabajador;
-        this.fechaInicio = fechaInicio;
-        this.fechaFin = fechaFin;
+        this.desde = desde;
+        this.hasta = hasta;
+        this.horas = horas;
         this.motivo = motivo;
-        this.estadoJustificacion = estadoJustificacion;
-        this.documentoRespaldo = documentoRespaldo == null ? "" : documentoRespaldo.trim();
+        this.justificacion = justificacion;
+        this.documento = documento;
     }
 
-    /** True si la fecha del turno cae dentro del período de ausencia. */
-    public boolean afectaTurno(Turno turno) {
-        return !turno.getFecha().isBefore(fechaInicio) && !turno.getFecha().isAfter(fechaFin);
-    }
-
-    /** True si el período indicado se cruza con esta ausencia. */
-    public boolean coincideConPeriodo(LocalDate inicio, LocalDate fin) {
-        return !inicio.isAfter(fechaFin) && !fin.isBefore(fechaInicio);
-    }
-
-    public boolean esJustificada() {
-        return estadoJustificacion == EstadoJustificacion.ACEPTADA;
-    }
-
-    public int getIdAusencia() { return idAusencia; }
+    public int getId() { return id; }
     public Trabajador getTrabajador() { return trabajador; }
-    public LocalDate getFechaInicio() { return fechaInicio; }
-    public LocalDate getFechaFin() { return fechaFin; }
-    public MotivoAusencia getMotivo() { return motivo; }
-    public EstadoJustificacion getEstadoJustificacion() { return estadoJustificacion; }
-    public void setEstadoJustificacion(EstadoJustificacion estado) { this.estadoJustificacion = estado; }
-    public String getDocumentoRespaldo() { return documentoRespaldo; }
+    public LocalDate getDesde() { return desde; }
+    public LocalDate getHasta() { return hasta; }
+    public RangoHorario getHoras() { return horas; }
+    public Motivo getMotivo() { return motivo; }
+    public Justificacion getJustificacion() { return justificacion; }
+    public void setJustificacion(Justificacion j) { this.justificacion = j; }
+    public String getDocumento() { return documento; }
+
+    /** Tramo de ese día y rango que la ausencia deja sin trabajador, o null si no los toca. */
+    public RangoHorario tramo(LocalDate dia, RangoHorario rango) {
+        if (dia.isBefore(desde) || dia.isAfter(hasta)) return null;
+        return horas == null ? rango : horas.interseccion(rango);
+    }
+
+    /** true si las dos ausencias coinciden en algún día y hora (para detectar duplicados). */
+    public boolean solapaCon(Ausencia o) {
+        boolean fechas = !desde.isAfter(o.hasta) && !o.desde.isAfter(hasta);
+        boolean horario = horas == null || o.horas == null || horas.cruza(o.horas);
+        return fechas && horario;
+    }
+
+    /** Solo cuenta como falta injustificada cuando la gerente la rechazó. */
+    public boolean injustificada() {
+        return justificacion == Justificacion.RECHAZADA;
+    }
+
+    /** Días de la ausencia que caen dentro del mes indicado. */
+    public int diasEnMes(YearMonth mes) {
+        LocalDate ini = desde.isBefore(mes.atDay(1)) ? mes.atDay(1) : desde;
+        LocalDate fin = hasta.isAfter(mes.atEndOfMonth()) ? mes.atEndOfMonth() : hasta;
+        return fin.isBefore(ini) ? 0 : (int) ChronoUnit.DAYS.between(ini, fin) + 1;
+    }
 
     @Override
     public String toString() {
-        return "A" + idAusencia + " " + trabajador.getNombre() + " " + fechaInicio + " a " + fechaFin
-                + " [" + motivo + ", " + estadoJustificacion + "]";
+        return trabajador + " | " + desde + (desde.equals(hasta) ? "" : " a " + hasta)
+                + (horas == null ? "" : " " + horas) + " | " + motivo + " | " + justificacion;
     }
 }
