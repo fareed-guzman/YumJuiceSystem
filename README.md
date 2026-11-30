@@ -1,47 +1,56 @@
 # Yum Juice System
 
-Sistema de gestión operativa desarrollado para el emprendimiento Yum Juice, orientado a la gestión de personal y horarios, inventario, proveedores, mantenimiento de equipos y ventas, mediante la aplicación de estructuras de datos y algoritmos en Java.
+Sistema de apoyo a la gerente de Yum Juice para planificar turnos semanales y cubrir ausencias de personal. Está desarrollado en Java con interfaz gráfica Swing y aplica estructuras de datos y algoritmos de Programación III.
 
-## Integrantes del Equipo
-* Fareed Guzmán
-* Iveth Castro
-* Zaskia Sunta
+## Integrantes del equipo
 
-## Módulos del Sistema
-
-| Módulo | Responsable |
+| Integrante | Responsabilidad |
 |---|---|
-| 1. Gestión del personal y horarios | Iveth Castro |
-| 2. Control de inventario | Fareed Guzmán |
-| 3. Gestión de proveedores y abastecimiento | Zaskia Sunta |
-| 4. Gestión del mantenimiento de equipos | Iveth Castro |
-| 5. Registro y análisis de ventas | Fareed Guzmán |
+| Zaskia Sunta | Módulo 1: planificación semanal y validación de turnos |
+| Iveth Castro | Módulo 2: ausencias y cobertura de turnos |
+| Fareed Guzmán | Integración de los módulos, verificación y repositorio |
 
-## Alternativa Seleccionada
+## Módulos del sistema
 
-Asignación dinámica de personal mediante prioridades, usando `PriorityQueue`, `HashMap` y `ArrayList`. Permite atender primero los turnos que requieren cobertura ante ausencias imprevistas, buscar trabajadores disponibles y proponer reasignaciones que la gerente debe revisar.
+**Módulo 1: Planificación semanal y validación de turnos.** Registra trabajadores, su disponibilidad y los turnos. Genera una propuesta semanal que la gerente confirma o descarta. Valida disponibilidad, superposición, descanso mínimo, horario del local y horas máximas.
 
-## Estructura del Proyecto
-El código fuente se organiza bajo el estándar de paquetes de Java:
-- `src/com/yumjuice/models/`: Clases de dominio y entidades del negocio.
-- `src/com/yumjuice/controllers/`: Clases gestoras y lógica operacional.
-- `src/com/yumjuice/structures/`: Implementación de estructuras de datos dinámicas (PriorityQueue).
-- `src/com/yumjuice/main/`: Clase de entrada (`com.yumjuice.main.Main`) para la ejecución del sistema.
-- `docs/`: Documentación técnica y diagramas UML de respaldo.
+**Módulo 2: Ausencias y cobertura de turnos.** Registra ausencias, detecta los turnos afectados y crea solicitudes de cobertura. Propone reemplazos según la menor carga horaria semanal y la gerente decide.
 
-## Estado del Proyecto
+Ambos módulos trabajan sobre los mismos datos y las mismas reglas de negocio (clase `Validador`), unidos por la clase `SistemaYumJuice`.
 
-- **Progreso 1:** formulación del problema, módulos, UML, alternativas, selección de la solución y repositorio inicial.
+## Estructuras de datos y algoritmos
+
+- `PriorityQueue`: ordena las solicitudes de cobertura por urgencia (inicio del turno, personal faltante y orden de creación).
+- `HashMap`: indexa las solicitudes por identificador de turno para evitar duplicados.
+- `LinkedHashMap`, `ArrayList` y `EnumMap`: almacenan trabajadores, turnos, asignaciones, ausencias y disponibilidad.
+- Algoritmos: detección de turnos afectados por una ausencia, selección de candidatos por menor carga y propuesta semanal.
+
+## Estructura del proyecto
+
+- `src/com/yumjuice/models/`: Trabajador, Turno, Asignacion, Ausencia, SolicitudCobertura y RangoHorario.
+- `src/com/yumjuice/controllers/`: Datos, Validador, Planificador, GestorCobertura y SistemaYumJuice.
+- `src/com/yumjuice/exceptions/`: ReglaNegocioException.
+- `src/com/yumjuice/main/`: Ventana (interfaz gráfica) y Main (casos de verificación VF01 a VF06 por consola).
+- `docs/`: informe técnico y diagrama UML.
+
+## Estado del proyecto
+
+- **Progreso 1:** formulación del problema, diseño, UML, alternativas y selección de la solución.
+- **Progreso 2:** dos módulos funcionales con interfaz gráfica, estructuras de datos implementadas y casos de verificación funcional.
+- **Pendiente para la entrega final:** historial y justificación de ausencias en pantalla, ausencias por horas en la interfaz, reglas laborales de horas extraordinarias y persistencia de datos.
 
 ## Documentación
 
-- [Informe técnico (PDF)](docs/Informe_Tecnico_Avance_1.pdf)
-- [Diagrama UML preliminar](docs/UML.md)
+- [Informe técnico del Progreso 1 (PDF)](docs/Informe_Tecnico_Avance_1.pdf)
+- [Diagrama UML](docs/UML.md)
 
-## Instrucciones para Ejecutar
+## Instrucciones para ejecutar
+
 1. Clonar el repositorio:
    ```bash
    git clone https://github.com/fareed-guzman/YumJuiceSystem.git
+   ```
 2. Abrir la carpeta `YumJuiceSystem` en IntelliJ IDEA.
-3. Verificar que el proyecto use un JDK instalado (se recomienda JDK 17 o superior).
-4. Ejecutar la clase `com.yumjuice.main.Main`.
+3. Verificar que el proyecto use un JDK 17 o superior.
+4. Para abrir la interfaz gráfica, ejecutar el método `main` de `com.yumjuice.main.Ventana`.
+5. Para correr los casos de verificación por consola (VF01 a VF06), ejecutar `com.yumjuice.main.Main`. Deben aparecer seis líneas `[CUMPLE]`.
