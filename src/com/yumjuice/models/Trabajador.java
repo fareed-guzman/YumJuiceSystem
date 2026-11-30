@@ -1,66 +1,52 @@
 package com.yumjuice.models;
 
-import com.yumjuice.exceptions.DatoInvalidoException;
+import com.yumjuice.exceptions.ReglaNegocioException;
+
 import java.time.DayOfWeek;
-import java.time.LocalTime;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 
+/** Empleado del local con su disponibilidad semanal (un rango por día de la semana). */
 public class Trabajador {
-    private final int idTrabajador;
+    private final int id;
     private final String nombre;
     private final String cargo;
-    private boolean activo;
-    private final Map<DayOfWeek, List<RangoHorario>> disponibilidad = new EnumMap<>(DayOfWeek.class);
+    private boolean activo = true;
+    private final Map<DayOfWeek, RangoHorario> disponibilidad = new EnumMap<>(DayOfWeek.class);
 
-    public Trabajador(int idTrabajador, String nombre, String cargo) throws DatoInvalidoException {
-        if (idTrabajador <= 0) {
-            throw new DatoInvalidoException("El identificador debe ser un entero positivo.");
-        }
-        if (nombre == null || nombre.trim().isEmpty()) {
-            throw new DatoInvalidoException("El nombre del trabajador es obligatorio.");
-        }
-        if (cargo == null || cargo.trim().isEmpty()) {
-            throw new DatoInvalidoException("El cargo del trabajador es obligatorio.");
-        }
-        this.idTrabajador = idTrabajador;
-        this.nombre = nombre.trim();
-        this.cargo = cargo.trim();
-        this.activo = true;
+    public Trabajador(int id, String nombre, String cargo) {
+        this.id = id;
+        this.nombre = nombre;
+        this.cargo = cargo;
     }
 
-    public void agregarDisponibilidad(DayOfWeek dia, LocalTime inicio, LocalTime fin) throws DatoInvalidoException {
-        if (dia == null) {
-            throw new DatoInvalidoException("El día de la disponibilidad es obligatorio.");
-        }
-        RangoHorario rango = new RangoHorario(inicio, fin);
-        disponibilidad.computeIfAbsent(dia, d -> new ArrayList<>()).add(rango);
-    }
-
-    public boolean estaDisponible(Turno turno) {
-        List<RangoHorario> rangos = disponibilidad.get(turno.getFecha().getDayOfWeek());
-        if (rangos == null) {
-            return false;
-        }
-        for (RangoHorario r : rangos) {
-            if (r.contiene(turno.getHoraInicio(), turno.getHoraFin())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public int getIdTrabajador() { return idTrabajador; }
+    public int getId() { return id; }
     public String getNombre() { return nombre; }
     public String getCargo() { return cargo; }
     public boolean isActivo() { return activo; }
     public void setActivo(boolean activo) { this.activo = activo; }
-    public Map<DayOfWeek, List<RangoHorario>> getDisponibilidad() { return disponibilidad; }
+
+    public Map<DayOfWeek, RangoHorario> getDisponibilidad() {
+        return Collections.unmodifiableMap(disponibilidad);
+    }
+
+    /** Registra la disponibilidad de un día; rechaza si ese día ya tiene una. */
+    public void agregarDisponibilidad(DayOfWeek dia, RangoHorario rango) {
+        if (disponibilidad.containsKey(dia))
+            throw new ReglaNegocioException("DISPONIBILIDAD-DUPLICADA",
+                    nombre + " ya tiene disponibilidad registrada para ese día (" + disponibilidad.get(dia) + ").");
+        disponibilidad.put(dia, rango);
+    }
+
+    /** RN-02: el rango pedido debe quedar contenido en la disponibilidad de ese día. */
+    public boolean disponibleEn(DayOfWeek dia, RangoHorario rango) {
+        RangoHorario disp = disponibilidad.get(dia);
+        return disp != null && disp.contiene(rango);
+    }
 
     @Override
     public String toString() {
-        return nombre + " (id " + idTrabajador + ")";
+        return nombre;
     }
 }
