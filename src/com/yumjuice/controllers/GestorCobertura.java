@@ -1,290 +1,179 @@
 package com.yumjuice.controllers;
 
-import com.yumjuice.exceptions.AsignacionNoPermitidaException;
-import com.yumjuice.exceptions.DatoInvalidoException;
-import com.yumjuice.models.Asignacion;
-import com.yumjuice.models.Ausencia;
-import com.yumjuice.models.EstadoAsignacion;
-import com.yumjuice.models.EstadoSolicitud;
-import com.yumjuice.models.SolicitudCobertura;
-import com.yumjuice.models.Trabajador;
-import com.yumjuice.models.Turno;
-
-import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
+import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 
+import com.yumjuice.models.Asignacion;
+import com.yumjuice.models.Ausencia;
+import com.yumjuice.models.RangoHorario;
+import com.yumjuice.exceptions.ReglaNegocioException;
+import com.yumjuice.models.SolicitudCobertura;
+import com.yumjuice.models.Trabajador;
+import com.yumjuice.models.Turno;
+
+/**
+ * MÓDULO 2: ausencias y cobertura de turnos.
+ *  - PriorityQueue: ordena las solicitudes pendientes por urgencia.
+ *  - HashMap (id de turno -> solicitud): evita duplicados en O(1).
+ * Una solicitud existe mientras falte cubrir algo; al resolverse sale de ambas estructuras.
+ */
 public class GestorCobertura {
-    private final GestorTurnos gestorTurnos;
-    private final GestorTrabajadores gestorTrabajadores;
-    private final GestorAusencias gestorAusencias;
-    private final GestorRestricciones validador;
+    private final Datos datos;
+    private final Validador validador;
+    private final LocalDate hoy; // solo se atienden asignaciones desde hoy (las futuras)
 
-    // Cola de prioridad: orden de atención (usa compareTo de SolicitudCobertura)
     private final PriorityQueue<SolicitudCobertura> cola = new PriorityQueue<>();
-    // Índice por id de turno: evita solicitudes duplicadas (solo solicitudes activas)
-    private final Map<Integer, SolicitudCobertura> solicitudesPorTurno = new HashMap<>();
-    private final List<String> alertas = new ArrayList<>();
+    private final Map<Integer, SolicitudCobertura> porTurno = new HashMap<>();
+    private long contador = 0;
+    private int proximoIdAusencia = 1;
 
-    private int siguienteIdSolicitud = 1;
-    private long siguienteOrden = 1;
-    private LocalDate fechaReferencia = LocalDate.now();   // "futuras" = desde esta fecha
-
-    public GestorCobertura(GestorTurnos gestorTurnos, GestorTrabajadores gestorTrabajadores,
-                           GestorAusencias gestorAusencias, GestorRestricciones validador) {
-        this.gestorTurnos = gestorTurnos;
-        this.gestorTrabajadores = gestorTrabajadores;
-        this.gestorAusencias = gestorAusencias;
+    public GestorCobertura(Datos datos, Validador validador, LocalDate hoy) {
+        this.datos = datos;
         this.validador = validador;
+        this.hoy = hoy;
     }
 
-    public void setFechaReferencia(LocalDate fechaReferencia) {
-        this.fechaReferencia = fechaReferencia;
+    // ---------- Ausencias ----------
+
+    /**
+     * Registra la ausencia, detecta las asignaciones afectadas (O(n)) y crea o
+     * actualiza las solicitudes de cobertura. Una lista vacía significa que la
+     * ausencia no afecta ningún turno futuro y no requiere cobertura.
+     * "horas" null = día completo.
+     */
+    public List<SolicitudCobertura> registrarAusencia(int idTrabajador, LocalDate desde, LocalDate hasta,
+            RangoHorario horas, Ausencia.Motivo motivo, Ausencia.Justificacion justificacion, String documento) {
+        Trabajador t = datos.trabajador(idTrabajador);
+        Ausencia nueva = new Ausencia(proximoIdAusencia, t, desde, hasta, horas, motivo, justificacion, documento);
+        for (Ausencia a : datos.ausencias)
+            if (a.getTrabajador() == t && a.solapaCon(nueva))
+                throw new ReglaNegocioException("AUSENCIA-DUPLICADA",
+                        t + " ya tiene una ausencia registrada que coincide con ese período.");
+        proximoIdAusencia++;
+        datos.ausencias.add(nueva);
+
+        List<SolicitudCobertura> afectadas = new ArrayList<>();
+        for (Asignacion a : List.copyOf(datos.asignaciones)) { // copia: recortar() agrega asignaciones
+            if (a.trabajador() != t || !a.activa() || a.fecha().isBefore(hoy)) continue;
+            RangoHorario hueco = nueva.tramo(a.fecha(), a.rango());
+            if (hueco == null) continue;
+            recortar(a, hueco);
+            SolicitudCobertura s = solicitar(a.turno(), hueco);
+            if (!afectadas.contains(s)) afectadas.add(s);
+        }
+        return afectadas;
     }
 
-    // ------------------------------------------------------------------
-    // 1. Detección de turnos afectados (algoritmo O(n) sobre las asignaciones)
-    // ------------------------------------------------------------------
-    public ResultadoCobertura generarCobertura(Ausencia ausencia) throws DatoInvalidoException {
-        if (ausencia == null) {
-            throw new DatoInvalidoException("No hay ausencia que procesar.");
-        }
-
-        ResultadoCobertura resultado = new ResultadoCobertura();
-        List<Turno> turnosAfectados = new ArrayList<>();
-
-        for (Asignacion a : gestorTurnos.getAsignaciones()) {
-            if (a.getTrabajador() != ausencia.getTrabajador() || !a.esVigente()) {
-                continue;
-            }
-            Turno turno = a.getTurno();
-            if (turno.getFecha().isBefore(fechaReferencia) || !ausencia.afectaTurno(turno)) {
-                continue;
-            }
-            a.marcarAfectada();   // se conserva la asignación original (trazabilidad)
-            resultado.getAsignacionesAfectadas().add(a);
-            if (!turnosAfectados.contains(turno)) {
-                turnosAfectados.add(turno);
-            }
-        }
-
-        // V7
-        if (turnosAfectados.isEmpty()) {
-            resultado.getMensajes().add("La ausencia se registró, pero no afecta turnos futuros: "
-                    + "no genera solicitudes de cobertura.");
-            return resultado;
-        }
-
-        for (Turno turno : turnosAfectados) {
-            SolicitudCobertura s = crearOActualizarSolicitud(turno, resultado);
-            if (s != null && !resultado.getSolicitudes().contains(s)) {
-                resultado.getSolicitudes().add(s);
-            }
-        }
-        return resultado;
+    /** La gerente revisa la ausencia: PENDIENTE pasa a ACEPTADA o RECHAZADA. El motivo no cambia. */
+    public void justificar(int idAusencia, Ausencia.Justificacion nueva) {
+        if (nueva == null)
+            throw new ReglaNegocioException("DATOS-OBLIGATORIOS", "Seleccione el estado de justificación.");
+        datos.ausencias.stream().filter(a -> a.getId() == idAusencia).findFirst()
+                .orElseThrow(() -> new ReglaNegocioException("NO-EXISTE", "No existe la ausencia " + idAusencia + "."))
+                .setJustificacion(nueva);
     }
 
-    // V8: si ya hay solicitud activa para el turno, se actualiza (no se duplica)
-    private SolicitudCobertura crearOActualizarSolicitud(Turno turno, ResultadoCobertura resultado)
-            throws DatoInvalidoException {
-
-        int faltante = turno.getPersonalRequerido() - gestorTurnos.contarVigentes(turno);
-        SolicitudCobertura existente = solicitudesPorTurno.get(turno.getIdTurno());
-
-        if (faltante <= 0) {
-            if (existente != null) {
-                cola.remove(existente);
-                solicitudesPorTurno.remove(turno.getIdTurno());
-                existente.setEstado(EstadoSolicitud.CANCELADA);
-            }
-            resultado.getMensajes().add("T" + turno.getIdTurno() + " sigue cubierto con el resto del personal: "
-                    + "no requiere reemplazo.");
-            return null;
-        }
-
-        if (existente != null) {
-            cola.remove(existente);                 // O(n): se saca y se vuelve a insertar
-            existente.actualizarFaltante(faltante); // cambió la prioridad
-            cola.add(existente);                    // O(log n)
-            resultado.getMensajes().add("Se actualizó la solicitud S" + existente.getIdSolicitud()
-                    + " de T" + turno.getIdTurno() + " (faltan " + faltante + ").");
-            return existente;
-        }
-
-        SolicitudCobertura nueva = new SolicitudCobertura(siguienteIdSolicitud, turno, faltante, siguienteOrden);
-        siguienteIdSolicitud++;
-        siguienteOrden++;
-        solicitudesPorTurno.put(turno.getIdTurno(), nueva);
-        cola.add(nueva);
-        resultado.getMensajes().add("Se creó la solicitud S" + nueva.getIdSolicitud()
-                + " para T" + turno.getIdTurno() + " (faltan " + faltante + ").");
-        return nueva;
+    public List<Ausencia> historial(int idTrabajador) {
+        Trabajador t = datos.trabajador(idTrabajador);
+        return datos.ausencias.stream().filter(a -> a.getTrabajador() == t).toList();
     }
 
-    // ------------------------------------------------------------------
-    // 2. Búsqueda de candidatos (V9 a V13) y propuesta de reemplazo
-    // ------------------------------------------------------------------
-    public List<Trabajador> buscarCandidatos(SolicitudCobertura solicitud, List<String> rechazos) {
-        Turno turno = solicitud.getTurno();
-        List<Trabajador> candidatos = new ArrayList<>();
-
-        for (Trabajador t : gestorTrabajadores.listarTodos()) {
-            if (solicitud.fueRechazado(t) || yaTieneAsignacion(t, turno)) {
-                continue;
-            }
-            if (!t.isActivo()) {                                            // V10
-                rechazos.add(t.getNombre() + " se descarta: está inactivo.");
-                continue;
-            }
-            if (!t.estaDisponible(turno)) {                                 // V9 (RN-02)
-                rechazos.add(t.getNombre() + " se descarta: no está disponible en el horario de T"
-                        + turno.getIdTurno() + ".");
-                continue;
-            }
-            if (gestorAusencias.tieneAusencia(t, turno)) {                  // V11
-                rechazos.add(t.getNombre() + " se descarta: tiene una ausencia registrada que coincide con T"
-                        + turno.getIdTurno() + ".");
-                continue;
-            }
-            String conflicto = validador.motivoConflicto(t, turno,          // V12 y V13
-                    gestorTurnos.asignacionesVigentesDe(t));
-            if (conflicto != null) {
-                rechazos.add(conflicto);
-                continue;
-            }
-            candidatos.add(t);
-        }
-
-        // Menor carga horaria semanal primero; empate por id
-        final LocalDate lunes = turno.getFecha().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        candidatos.sort((a, b) -> {
-            int c = Double.compare(gestorTurnos.horasAcumuladas(a, lunes), gestorTurnos.horasAcumuladas(b, lunes));
-            if (c != 0) {
-                return c;
-            }
-            return Integer.compare(a.getIdTrabajador(), b.getIdTrabajador());
-        });
-        return candidatos;
+    public int faltasInjustificadas(Trabajador t, YearMonth mes) {
+        return datos.ausencias.stream()
+                .filter(a -> a.getTrabajador() == t && a.injustificada())
+                .mapToInt(a -> a.diasEnMes(mes))
+                .sum();
     }
 
-    /** Extrae la solicitud más prioritaria (poll) y le busca reemplazo. No asigna nada definitivo. */
-    public SolicitudCobertura proponerReasignacion() throws DatoInvalidoException {
-        SolicitudCobertura s = cola.poll();   // O(log n)
+    public boolean superaUmbralFaltas(Trabajador t, YearMonth mes) {
+        return faltasInjustificadas(t, mes) >= Validador.UMBRAL_FALTAS_MES;
+    }
+
+    // ---------- Cobertura ----------
+
+    /** Solicitudes pendientes en orden de atención (la primera es la más urgente). */
+    public List<SolicitudCobertura> solicitudes() {
+        return cola.stream().sorted().toList();
+    }
+
+    public SolicitudCobertura siguiente() {
+        return cola.peek();
+    }
+
+    /** Candidatos válidos para el hueco, de menor a mayor carga semanal. El primero es la propuesta. */
+    public List<Trabajador> candidatos(SolicitudCobertura s) {
+        return datos.trabajadores.values().stream()
+                .filter(t -> validador.reglaIncumplida(t, s.turno().fecha(), s.hueco()) == null)
+                .sorted(Comparator.comparingDouble((Trabajador t) -> datos.horasSemana(t, s.turno().fecha()))
+                        .thenComparingInt(Trabajador::getId))
+                .toList();
+    }
+
+    /** Trabajadores descartados y la regla que incumplen (para informar a la gerente). */
+    public Map<Trabajador, String> descartados(SolicitudCobertura s) {
+        Map<Trabajador, String> motivos = new LinkedHashMap<>();
+        for (Trabajador t : datos.trabajadores.values()) {
+            ReglaNegocioException v = validador.reglaIncumplida(t, s.turno().fecha(), s.hueco());
+            if (v != null) motivos.put(t, "[" + v.getCodigo() + "] " + v.getMessage());
+        }
+        return motivos;
+    }
+
+    /** La gerente confirma el reemplazo: se vuelve a validar y se registra la nueva asignación. */
+    public Asignacion confirmarReemplazo(SolicitudCobertura s, Trabajador t) {
+        if (porTurno.get(s.turno().id()) != s)
+            throw new ReglaNegocioException("SOLICITUD-INEXISTENTE", "La solicitud ya no está pendiente.");
+        validador.exigir(t, s.turno().fecha(), s.hueco());
+        Asignacion a = new Asignacion(t, s.turno(), s.hueco(), Asignacion.Estado.CONFIRMADA);
+        datos.asignaciones.add(a);
+
+        cola.remove(s);                 // se retira antes de cambiar sus datos...
+        s.cubrirUno();
+        if (s.faltantes() > 0) cola.add(s); // ...y se reinserta solo si aún falta personal
+        else porTurno.remove(s.turno().id());
+        return a;
+    }
+
+    /** Alertas para la gerente: solicitudes sin ningún candidato válido. */
+    public List<String> alertas() {
+        return solicitudes().stream()
+                .filter(s -> candidatos(s).isEmpty())
+                .map(s -> "Sin candidatos para " + s + ": el turno queda " + datos.cobertura(s.turno()) + ".")
+                .toList();
+    }
+
+    // ---------- Internos ----------
+
+    /** Conserva el historial: la asignación original pasa a CANCELADA y se recrean los tramos no afectados. */
+    private void recortar(Asignacion a, RangoHorario hueco) {
+        Asignacion.Estado estado = a.estado();
+        a.setEstado(Asignacion.Estado.CANCELADA);
+        if (hueco.inicio().isAfter(a.rango().inicio()))
+            datos.asignaciones.add(new Asignacion(a.trabajador(), a.turno(),
+                    new RangoHorario(a.rango().inicio(), hueco.inicio()), estado));
+        if (hueco.fin().isBefore(a.rango().fin()))
+            datos.asignaciones.add(new Asignacion(a.trabajador(), a.turno(),
+                    new RangoHorario(hueco.fin(), a.rango().fin()), estado));
+    }
+
+    /** Crea la solicitud del turno o, si ya existe, la actualiza y la reubica en la cola. */
+    private SolicitudCobertura solicitar(Turno turno, RangoHorario hueco) {
+        SolicitudCobertura s = porTurno.get(turno.id());
         if (s == null) {
-            throw new DatoInvalidoException("No hay solicitudes de cobertura pendientes.");
-        }
-
-        List<String> rechazos = new ArrayList<>();
-        List<Trabajador> candidatos = buscarCandidatos(s, rechazos);
-        s.registrarResultadoBusqueda(candidatos, rechazos);
-
-        if (candidatos.isEmpty()) {
-            s.setEstado(EstadoSolicitud.SIN_CANDIDATOS);
-            alertas.add("ALERTA: T" + s.getTurno().getIdTurno() + " queda "
-                    + gestorTurnos.estadoDe(s.getTurno()).name().toUpperCase()
-                    + ": no hay candidatos válidos para " + s.getPersonalFaltante() + " puesto(s).");
+            s = new SolicitudCobertura(turno, hueco, ++contador);
+            porTurno.put(turno.id(), s);
         } else {
-            s.setEstado(EstadoSolicitud.PROPUESTA);
+            cola.remove(s); // la cola no se reordena sola: se retira, se modifica y se reinserta
+            s.ampliar(hueco);
         }
+        cola.add(s);
         return s;
-    }
-
-    // ------------------------------------------------------------------
-    // 3. Decisión de la gerente
-    // ------------------------------------------------------------------
-    public Asignacion confirmarReemplazo(SolicitudCobertura s)
-            throws DatoInvalidoException, AsignacionNoPermitidaException {
-
-        if (s == null || s.getEstado() != EstadoSolicitud.PROPUESTA || s.getCandidatoPropuesto() == null) {
-            throw new DatoInvalidoException("La solicitud no tiene una propuesta de reemplazo por confirmar.");
-        }
-
-        Trabajador reemplazo = s.getCandidatoPropuesto();
-        Turno turno = s.getTurno();
-
-        if (gestorAusencias.tieneAusencia(reemplazo, turno)) {
-            throw new AsignacionNoPermitidaException(reemplazo.getNombre()
-                    + " tiene una ausencia registrada que coincide con T" + turno.getIdTurno() + ".");
-        }
-
-        // Revalida con las reglas del Módulo 1 (disponibilidad, superposición, descanso)
-        Asignacion nueva = gestorTurnos.asignarYConfirmar(reemplazo, turno);
-
-        // La asignación original no se borra: queda como Reemplazada
-        for (Asignacion a : gestorTurnos.getAsignaciones()) {
-            if (a.getTurno() == turno && a.getEstado() == EstadoAsignacion.Afectada) {
-                a.marcarReemplazada();
-                break;
-            }
-        }
-
-        int faltante = turno.getPersonalRequerido() - gestorTurnos.contarVigentes(turno);
-        if (faltante > 0) {
-            s.actualizarFaltante(faltante);   // aún faltan puestos: vuelve a la cola
-            cola.add(s);
-        } else {
-            s.setEstado(EstadoSolicitud.CONFIRMADA);
-            solicitudesPorTurno.remove(turno.getIdTurno());
-        }
-        return nueva;
-    }
-
-    /** La gerente descarta al candidato propuesto; la solicitud vuelve a la cola sin él. */
-    public void rechazarReemplazo(SolicitudCobertura s) throws DatoInvalidoException {
-        if (s == null || s.getEstado() != EstadoSolicitud.PROPUESTA) {
-            throw new DatoInvalidoException("La solicitud no tiene una propuesta de reemplazo por rechazar.");
-        }
-        s.rechazarCandidatoPropuesto();
-        cola.add(s);
-    }
-
-    /** Vuelve a intentar una solicitud que quedó SIN_CANDIDATOS (por ejemplo, tras cambiar disponibilidades). */
-    public void reintentar(SolicitudCobertura s) throws DatoInvalidoException {
-        if (s == null || s.getEstado() != EstadoSolicitud.SIN_CANDIDATOS) {
-            throw new DatoInvalidoException("Solo se pueden reintentar solicitudes sin candidatos.");
-        }
-        s.reiniciarBusqueda();
-        cola.add(s);
-    }
-
-    // ------------------------------------------------------------------
-    // Consultas (para tablas y mensajes de la ventana)
-    // ------------------------------------------------------------------
-    /** Solicitudes en cola, ordenadas por prioridad (copia: no altera la cola). */
-    public List<SolicitudCobertura> solicitudesEnOrden() {
-        List<SolicitudCobertura> lista = new ArrayList<>(cola);
-        Collections.sort(lista);
-        return lista;
-    }
-
-    public SolicitudCobertura buscarSolicitudPorTurno(int idTurno) {
-        return solicitudesPorTurno.get(idTurno);
-    }
-
-    public List<Asignacion> turnosAfectadosVigentes() {
-        List<Asignacion> lista = new ArrayList<>();
-        for (Asignacion a : gestorTurnos.getAsignaciones()) {
-            if (a.getEstado() == EstadoAsignacion.Afectada) {
-                lista.add(a);
-            }
-        }
-        return lista;
-    }
-
-    public List<String> getAlertas() { return alertas; }
-
-    private boolean yaTieneAsignacion(Trabajador t, Turno turno) {
-        for (Asignacion a : gestorTurnos.getAsignaciones()) {
-            if (a.getTrabajador() == t && a.getTurno() == turno && a.esVigente()) {
-                return true;
-            }
-        }
-        return false;
     }
 }
