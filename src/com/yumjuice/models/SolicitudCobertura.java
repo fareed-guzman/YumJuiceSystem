@@ -2,10 +2,6 @@ package com.yumjuice.models;
 
 import java.time.LocalDateTime;
 
-/**
- * Necesidad de reemplazo de un turno en un tramo (hueco). Se ordena por:
- * 1) inicio del hueco más próximo, 2) más personal faltante, 3) orden de creación.
- */
 public class SolicitudCobertura implements Comparable<SolicitudCobertura> {
     private final Turno turno;
     private RangoHorario hueco;
@@ -24,7 +20,6 @@ public class SolicitudCobertura implements Comparable<SolicitudCobertura> {
 
     public LocalDateTime inicio() { return turno.fecha().atTime(hueco.inicio()); }
 
-    /** Otro ausente en el mismo turno: el hueco crece y falta una persona más. */
     public void ampliar(RangoHorario otroHueco) {
         hueco = hueco.abarca(otroHueco);
         faltantes++;

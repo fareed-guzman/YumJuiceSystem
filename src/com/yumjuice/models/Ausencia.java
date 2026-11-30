@@ -6,12 +6,6 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 
-/**
- * Ausencia de un trabajador entre dos fechas. Si "horas" es null cubre el día
- * completo; si no, solo ese rango en cada día del período.
- * El motivo (lo que dice el trabajador) y la justificación (lo que decide la
- * gerente) son datos independientes.
- */
 public class Ausencia {
 
     public enum Motivo { ENFERMEDAD, CALAMIDAD_DOMESTICA, FUERZA_MAYOR, PERMISO_AUTORIZADO, SIN_MOTIVO }
@@ -53,25 +47,21 @@ public class Ausencia {
     public void setJustificacion(Justificacion j) { this.justificacion = j; }
     public String getDocumento() { return documento; }
 
-    /** Tramo de ese día y rango que la ausencia deja sin trabajador, o null si no los toca. */
     public RangoHorario tramo(LocalDate dia, RangoHorario rango) {
         if (dia.isBefore(desde) || dia.isAfter(hasta)) return null;
         return horas == null ? rango : horas.interseccion(rango);
     }
 
-    /** true si las dos ausencias coinciden en algún día y hora (para detectar duplicados). */
     public boolean solapaCon(Ausencia o) {
         boolean fechas = !desde.isAfter(o.hasta) && !o.desde.isAfter(hasta);
         boolean horario = horas == null || o.horas == null || horas.cruza(o.horas);
         return fechas && horario;
     }
 
-    /** Solo cuenta como falta injustificada cuando la gerente la rechazó. */
     public boolean injustificada() {
         return justificacion == Justificacion.RECHAZADA;
     }
 
-    /** Días de la ausencia que caen dentro del mes indicado. */
     public int diasEnMes(YearMonth mes) {
         LocalDate ini = desde.isBefore(mes.atDay(1)) ? mes.atDay(1) : desde;
         LocalDate fin = hasta.isAfter(mes.atEndOfMonth()) ? mes.atEndOfMonth() : hasta;

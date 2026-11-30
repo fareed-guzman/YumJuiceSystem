@@ -4,10 +4,8 @@ import com.yumjuice.exceptions.ReglaNegocioException;
 
 import java.time.LocalDate;
 
-/** Necesidad de personal en una fecha y rango horario. */
 public record Turno(int id, LocalDate fecha, RangoHorario rango, int requeridos) {
 
-    /** Cobertura calculada (no se guarda): se deduce de las asignaciones activas. */
     public enum Cobertura { CUBIERTO, PARCIAL, DESCUBIERTO }
 
     public Turno {

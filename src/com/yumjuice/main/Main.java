@@ -18,7 +18,6 @@ import com.yumjuice.models.SolicitudCobertura;
 import com.yumjuice.models.Trabajador;
 import com.yumjuice.models.Turno;
 
-/** Casos de verificación funcional VF01 a VF06 por consola (sin interfaz gráfica). */
 public class Main {
     static final LocalDate HOY = LocalDate.of(2026, 12, 1);
     static final RangoHorario DIA = Validador.HORARIO_LOCAL; // 08:00-17:00
@@ -55,7 +54,6 @@ public class Main {
         vf06();
     }
 
-    /** Caso normal: propuesta semanal con elección por menor carga. */
     static void vf01() {
         nuevoSistema();
         trabajador(1, "Ana", DayOfWeek.MONDAY, DayOfWeek.TUESDAY);
@@ -76,7 +74,6 @@ public class Main {
         plan.confirmarPropuesta();
     }
 
-    /** Alternativo: superposición (RN-01) y turno sin candidatos. */
     static void vf02() {
         nuevoSistema();
         trabajador(1, "Ana", DayOfWeek.WEDNESDAY);
@@ -97,7 +94,6 @@ public class Main {
         resultado("VF02", "Superposición RN-01 y turno sin candidatos", ok);
     }
 
-    /** Caso normal Módulo 2: ausencia de día completo y reemplazo por menor carga. */
     static void vf03() {
         nuevoSistema();
         trabajador(1, "Ana", DayOfWeek.THURSDAY);
@@ -120,7 +116,6 @@ public class Main {
         resultado("VF03", "Ausencia día completo y cobertura", ok);
     }
 
-    /** Alternativo Módulo 2: todos los candidatos son rechazados. */
     static void vf04() {
         nuevoSistema();
         trabajador(1, "Ana", DayOfWeek.FRIDAY);
@@ -144,7 +139,6 @@ public class Main {
         resultado("VF04", "Candidatos rechazados y turno descubierto", ok);
     }
 
-    /** Límite: ausencia de solo 2 horas; se reemplaza únicamente ese tramo. */
     static void vf05() {
         nuevoSistema();
         trabajador(1, "Ana", DayOfWeek.FRIDAY);
@@ -165,7 +159,6 @@ public class Main {
         resultado("VF05", "Ausencia parcial de 2 horas (caso límite)", ok);
     }
 
-    /** Integración: los dos módulos sobre los mismos datos (planificar -> ausencia -> cobertura -> alertas). */
     static void vf06() {
         SistemaYumJuice sis = new SistemaYumJuice(HOY);
         Planificador p = sis.planificador();

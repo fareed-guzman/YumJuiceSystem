@@ -104,8 +104,6 @@ public class Ventana {
 
     private static final DateTimeFormatter FormatoHora = DateTimeFormatter.ofPattern("H:mm");
 
-    // Integración: UNA sola instancia que reparte los mismos datos al Módulo 1 y al Módulo 2.
-    // La fecha "hoy" se puede fijar con -Dyumjuice.hoy=2026-12-01
     private final SistemaYumJuice sistema =
             new SistemaYumJuice(LocalDate.parse(System.getProperty("yumjuice.hoy", LocalDate.now().toString())));
 
@@ -160,8 +158,6 @@ public class Ventana {
                 lblEstadoCobertura.setText(sistema.datos().cobertura(solicitudesMostradas.get(fila).turno()).toString());
             }
         });
-
-        // ===================== MÓDULO 1 =====================
 
         btnRegistrarTrabajador.addActionListener(new ActionListener() {
             @Override
@@ -455,7 +451,6 @@ public class Ventana {
         actualizarTablas();
     }
 
-    // Solicitud seleccionada en la tabla o, si no hay selección, la más urgente de la cola
     private SolicitudCobertura solicitudElegida() {
         int fila = tblSolicitudesCobertura.getSelectedRow();
         if (fila >= 0 && fila < solicitudesMostradas.size()) return solicitudesMostradas.get(fila);
@@ -518,7 +513,6 @@ public class Ventana {
         return horas == Math.floor(horas) ? String.valueOf((int) horas) : String.format("%.1f", horas);
     }
 
-    // ===================== Actualización de tablas =====================
 
     private void actualizarTablas() {
         actualizarTablaPropuesta();
@@ -542,7 +536,6 @@ public class Ventana {
             resumen.append(diaDeLaSemana(a.fecha())).append(": ").append(a.trabajador().getNombre())
                     .append(" ").append(hora(a.rango().inicio())).append("-").append(hora(a.rango().fin()));
         }
-        // Turnos que la propuesta no logró cubrir del todo
         for (Turno t : sistema.turnosDeSemana(semanaPropuesta)) {
             int faltan = sistema.datos().faltantes(t);
             if (faltan == 0) continue;
@@ -554,7 +547,6 @@ public class Ventana {
         txtLunes.setText(resumen.toString());
     }
 
-    // Turnos y Estado: asignaciones confirmadas (y canceladas, como historial) de cada turno
     private void actualizarTablaTurnos() {
         modeloTurnos.setRowCount(0);
         for (Turno t : sistema.todosLosTurnos()) {
@@ -607,7 +599,6 @@ public class Ventana {
         };
     }
 
-    // ===================== Mensajes y diálogos =====================
 
     // Pestaña 1: consola, área de avisos y cuadro de diálogo
     private void mensaje(String texto) {

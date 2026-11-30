@@ -18,12 +18,7 @@ import com.yumjuice.models.SolicitudCobertura;
 import com.yumjuice.models.Trabajador;
 import com.yumjuice.models.Turno;
 
-/**
- * MÓDULO 2: ausencias y cobertura de turnos.
- *  - PriorityQueue: ordena las solicitudes pendientes por urgencia.
- *  - HashMap (id de turno -> solicitud): evita duplicados en O(1).
- * Una solicitud existe mientras falte cubrir algo; al resolverse sale de ambas estructuras.
- */
+
 public class GestorCobertura {
     private final Datos datos;
     private final Validador validador;
@@ -40,14 +35,7 @@ public class GestorCobertura {
         this.hoy = hoy;
     }
 
-    // ---------- Ausencias ----------
 
-    /**
-     * Registra la ausencia, detecta las asignaciones afectadas (O(n)) y crea o
-     * actualiza las solicitudes de cobertura. Una lista vacía significa que la
-     * ausencia no afecta ningún turno futuro y no requiere cobertura.
-     * "horas" null = día completo.
-     */
     public List<SolicitudCobertura> registrarAusencia(int idTrabajador, LocalDate desde, LocalDate hasta,
             RangoHorario horas, Ausencia.Motivo motivo, Ausencia.Justificacion justificacion, String documento) {
         Trabajador t = datos.trabajador(idTrabajador);
@@ -71,7 +59,6 @@ public class GestorCobertura {
         return afectadas;
     }
 
-    /** La gerente revisa la ausencia: PENDIENTE pasa a ACEPTADA o RECHAZADA. El motivo no cambia. */
     public void justificar(int idAusencia, Ausencia.Justificacion nueva) {
         if (nueva == null)
             throw new ReglaNegocioException("DATOS-OBLIGATORIOS", "Seleccione el estado de justificación.");
@@ -96,9 +83,6 @@ public class GestorCobertura {
         return faltasInjustificadas(t, mes) >= Validador.UMBRAL_FALTAS_MES;
     }
 
-    // ---------- Cobertura ----------
-
-    /** Solicitudes pendientes en orden de atención (la primera es la más urgente). */
     public List<SolicitudCobertura> solicitudes() {
         return cola.stream().sorted().toList();
     }
@@ -107,7 +91,6 @@ public class GestorCobertura {
         return cola.peek();
     }
 
-    /** Candidatos válidos para el hueco, de menor a mayor carga semanal. El primero es la propuesta. */
     public List<Trabajador> candidatos(SolicitudCobertura s) {
         return datos.trabajadores.values().stream()
                 .filter(t -> validador.reglaIncumplida(t, s.turno().fecha(), s.hueco()) == null)
@@ -116,7 +99,6 @@ public class GestorCobertura {
                 .toList();
     }
 
-    /** Trabajadores descartados y la regla que incumplen (para informar a la gerente). */
     public Map<Trabajador, String> descartados(SolicitudCobertura s) {
         Map<Trabajador, String> motivos = new LinkedHashMap<>();
         for (Trabajador t : datos.trabajadores.values()) {
@@ -126,7 +108,6 @@ public class GestorCobertura {
         return motivos;
     }
 
-    /** La gerente confirma el reemplazo: se vuelve a validar y se registra la nueva asignación. */
     public Asignacion confirmarReemplazo(SolicitudCobertura s, Trabajador t) {
         if (porTurno.get(s.turno().id()) != s)
             throw new ReglaNegocioException("SOLICITUD-INEXISTENTE", "La solicitud ya no está pendiente.");
@@ -141,7 +122,6 @@ public class GestorCobertura {
         return a;
     }
 
-    /** Alertas para la gerente: solicitudes sin ningún candidato válido. */
     public List<String> alertas() {
         return solicitudes().stream()
                 .filter(s -> candidatos(s).isEmpty())
@@ -149,9 +129,6 @@ public class GestorCobertura {
                 .toList();
     }
 
-    // ---------- Internos ----------
-
-    /** Conserva el historial: la asignación original pasa a CANCELADA y se recrean los tramos no afectados. */
     private void recortar(Asignacion a, RangoHorario hueco) {
         Asignacion.Estado estado = a.estado();
         a.setEstado(Asignacion.Estado.CANCELADA);
@@ -163,7 +140,6 @@ public class GestorCobertura {
                     new RangoHorario(hueco.fin(), a.rango().fin()), estado));
     }
 
-    /** Crea la solicitud del turno o, si ya existe, la actualiza y la reubica en la cola. */
     private SolicitudCobertura solicitar(Turno turno, RangoHorario hueco) {
         SolicitudCobertura s = porTurno.get(turno.id());
         if (s == null) {

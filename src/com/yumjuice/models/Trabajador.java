@@ -7,7 +7,6 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 
-/** Empleado del local con su disponibilidad semanal (un rango por día de la semana). */
 public class Trabajador {
     private final int id;
     private final String nombre;
@@ -31,7 +30,6 @@ public class Trabajador {
         return Collections.unmodifiableMap(disponibilidad);
     }
 
-    /** Registra la disponibilidad de un día; rechaza si ese día ya tiene una. */
     public void agregarDisponibilidad(DayOfWeek dia, RangoHorario rango) {
         if (disponibilidad.containsKey(dia))
             throw new ReglaNegocioException("DISPONIBILIDAD-DUPLICADA",
@@ -39,7 +37,6 @@ public class Trabajador {
         disponibilidad.put(dia, rango);
     }
 
-    /** RN-02: el rango pedido debe quedar contenido en la disponibilidad de ese día. */
     public boolean disponibleEn(DayOfWeek dia, RangoHorario rango) {
         RangoHorario disp = disponibilidad.get(dia);
         return disp != null && disp.contiene(rango);

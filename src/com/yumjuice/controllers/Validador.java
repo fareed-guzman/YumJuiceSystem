@@ -11,20 +11,15 @@ import com.yumjuice.models.RangoHorario;
 import com.yumjuice.exceptions.ReglaNegocioException;
 import com.yumjuice.models.Trabajador;
 
-/**
- * Todas las reglas de negocio en un solo lugar. Lo usan los dos módulos:
- * el Módulo 1 para planificar y el Módulo 2 para validar reemplazos.
- */
 public class Validador {
 
-    // ===== Parámetros: se cambian aquí sin tocar la lógica =====
     public static final RangoHorario HORARIO_LOCAL = new RangoHorario(LocalTime.of(8, 0), LocalTime.of(17, 0));
     public static final RangoHorario ALMUERZO = new RangoHorario(LocalTime.of(12, 0), LocalTime.of(13, 0));
-    public static final double HORAS_MAX_TURNO = 8;   // Art. 47 Código del Trabajo (verificar texto vigente)
-    public static final double HORAS_MAX_SEMANA = 40; // Art. 47 Código del Trabajo (verificar texto vigente)
-    public static final int DESCANSO_MIN_HORAS = 12;  // política interna (RN-05)
-    public static final int UMBRAL_FALTAS_MES = 3;    // política interna: alerta a la gerente
-    static final double EPS = 1e-6;                   // tolerancia al comparar horas decimales
+    public static final double HORAS_MAX_TURNO = 8;
+    public static final double HORAS_MAX_SEMANA = 40;
+    public static final int DESCANSO_MIN_HORAS = 12;
+    public static final int UMBRAL_FALTAS_MES = 3;
+    static final double EPS = 1e-6;
 
     private final Datos datos;
 
@@ -32,18 +27,11 @@ public class Validador {
         this.datos = datos;
     }
 
-    /** Horas trabajadas de un rango, sin contar la hora de almuerzo. */
     public static double horasEfectivas(RangoHorario r) {
         RangoHorario almuerzo = r.interseccion(ALMUERZO);
         return r.horas() - (almuerzo == null ? 0 : almuerzo.horas());
     }
 
-    /**
-     * Revisa si el trabajador puede cubrir ese rango en esa fecha.
-     * Devuelve la regla que se incumple o null si puede. No lanza la excepción:
-     * así sirve igual para filtrar candidatos (descartar y seguir) que para
-     * rechazar una operación (el que llama hace "throw").
-     */
     public ReglaNegocioException reglaIncumplida(Trabajador t, LocalDate fecha, RangoHorario r) {
         if (!t.isActivo())
             return new ReglaNegocioException("INACTIVO", t + " está inactivo.");
@@ -82,13 +70,11 @@ public class Validador {
         return null;
     }
 
-    /** Igual que reglaIncumplida(), pero lanza la excepción si hay incumplimiento. */
     public void exigir(Trabajador t, LocalDate fecha, RangoHorario r) {
         ReglaNegocioException v = reglaIncumplida(t, fecha, r);
         if (v != null) throw v;
     }
 
-    /** Aviso (no bloqueante): el trabajador debe tener 2 días consecutivos libres en la semana. */
     public boolean tieneDescansoSemanal(Trabajador t, LocalDate semana) {
         LocalDate lunes = Datos.lunesDe(semana);
         for (int i = 0; i < 6; i++) {

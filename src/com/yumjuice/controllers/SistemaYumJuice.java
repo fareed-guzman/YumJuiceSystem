@@ -10,17 +10,9 @@ import com.yumjuice.models.SolicitudCobertura;
 import com.yumjuice.models.Trabajador;
 import com.yumjuice.models.Turno;
 
-/**
- * INTEGRACIÓN: punto único de ensamblaje de los dos módulos.
- *  - Crea UNA sola instancia de Datos y la entrega al Módulo 1 (Planificador)
- *    y al Módulo 2 (GestorCobertura), de modo que ambos trabajan sobre la misma información.
- *  - Ambos módulos comparten el mismo Validador (reglas de negocio).
- *  - Ofrece procesos que cruzan los dos módulos (alertas y resumen semanal).
- * La interfaz gráfica solo habla con esta clase.
- */
+
 public class SistemaYumJuice {
 
-    /** Conteo de turnos de una semana según su estado de cobertura. */
     public record ResumenSemana(int turnos, int cubiertos, int parciales, int descubiertos, int solicitudesPendientes) { }
 
     private final LocalDate hoy;
@@ -40,7 +32,6 @@ public class SistemaYumJuice {
     public Planificador planificador() { return planificador; }
     public GestorCobertura cobertura() { return cobertura; }
 
-    /** Turnos de la semana (lunes a domingo) de la fecha dada, en orden cronológico. */
     public List<Turno> turnosDeSemana(LocalDate semana) {
         LocalDate lunes = Datos.lunesDe(semana);
         LocalDate domingo = lunes.plusDays(6);
@@ -52,7 +43,6 @@ public class SistemaYumJuice {
                 .toList();
     }
 
-    /** Todos los turnos registrados, en orden cronológico. */
     public List<Turno> todosLosTurnos() {
         return datos.turnos.values().stream()
                 .sorted(Comparator.comparing(Turno::fecha)
@@ -61,16 +51,11 @@ public class SistemaYumJuice {
                 .toList();
     }
 
-    /** Turnos que hoy tienen una solicitud de cobertura pendiente (Módulo 2), por urgencia. */
     public List<Turno> turnosAfectados() {
         return cobertura.solicitudes().stream().map(SolicitudCobertura::turno).toList();
     }
 
-    /**
-     * Avisos para la gerente que combinan ambos módulos: turnos sin personal completo y
-     * falta de descanso semanal (Módulo 1) más trabajadores que superan el umbral de faltas
-     * injustificadas del mes (Módulo 2).
-     */
+
     public List<String> alertas(LocalDate semana) {
         List<String> alertas = new ArrayList<>(planificador.avisos(semana));
         YearMonth mes = YearMonth.from(semana);

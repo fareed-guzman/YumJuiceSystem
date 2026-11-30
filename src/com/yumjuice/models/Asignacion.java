@@ -3,13 +3,9 @@ package com.yumjuice.models;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/**
- * Única relación entre un trabajador y un turno. Normalmente cubre todo el
- * horario del turno; si hubo una ausencia parcial, cubre solo un tramo.
- */
+
 public class Asignacion {
 
-    /** CANCELADA conserva el historial de lo que una ausencia dejó sin efecto. */
     public enum Estado { PROPUESTA, CONFIRMADA, CANCELADA }
 
     private final Trabajador trabajador;
@@ -34,10 +30,7 @@ public class Asignacion {
     public LocalDateTime inicio() { return fecha().atTime(rango.inicio()); }
     public LocalDateTime fin() { return fecha().atTime(rango.fin()); }
 
-    /** Una asignación activa es la que sigue vigente (propuesta o confirmada). */
     public boolean activa() { return estado != Estado.CANCELADA; }
-
-    /** RN-01: true si está activa y se cruza con ese día y rango. */
     public boolean cruza(LocalDate dia, RangoHorario otro) {
         return activa() && fecha().equals(dia) && rango.cruza(otro);
     }

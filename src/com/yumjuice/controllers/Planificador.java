@@ -14,11 +14,6 @@ import com.yumjuice.exceptions.ReglaNegocioException;
 import com.yumjuice.models.Trabajador;
 import com.yumjuice.models.Turno;
 
-/**
- * MÓDULO 1: planificación semanal y validación de turnos.
- * Registra trabajadores, disponibilidad y turnos; genera una propuesta
- * semanal que la gerente confirma o descarta. El sistema propone; la gerente decide (RN-04).
- */
 public class Planificador {
     private final Datos datos;
     private final Validador validador;
@@ -28,7 +23,6 @@ public class Planificador {
         this.validador = validador;
     }
 
-    // ---------- Registro (funcionalidades de apoyo) ----------
 
     public Trabajador registrarTrabajador(int id, String nombre, String cargo) {
         if (id <= 0)
@@ -71,7 +65,6 @@ public class Planificador {
         return turno;
     }
 
-    /** Crea un turno de apertura a cierre en cada día de la semana que aún no tenga turnos. */
     public List<Turno> crearTurnosBase(LocalDate semana, int requeridos) {
         LocalDate lunes = Datos.lunesDe(semana);
         List<Turno> creados = new ArrayList<>();
@@ -84,7 +77,6 @@ public class Planificador {
         return creados;
     }
 
-    /** Turno manual para casos especiales: la gerente decide, así que queda CONFIRMADA. */
     public Asignacion asignarManual(int idTurno, int idTrabajador) {
         Turno turno = datos.turno(idTurno);
         Trabajador t = datos.trabajador(idTrabajador);
@@ -96,13 +88,7 @@ public class Planificador {
         return a;
     }
 
-    // ---------- Propuesta semanal ----------
 
-    /**
-     * Genera la propuesta de la semana: para cada turno (en orden cronológico)
-     * elige entre los trabajadores válidos a los de menor carga semanal.
-     * Reemplaza cualquier propuesta anterior.
-     */
     public List<Asignacion> generarPropuesta(LocalDate semana) {
         if (datos.trabajadores.values().stream().allMatch(t -> t.getDisponibilidad().isEmpty()))
             throw new ReglaNegocioException("SIN-DISPONIBILIDAD", "Registre al menos una disponibilidad antes de generar la propuesta.");
@@ -129,7 +115,6 @@ public class Planificador {
         return datos.asignaciones.stream().filter(a -> a.estado() == Asignacion.Estado.PROPUESTA).toList();
     }
 
-    /** Confirma toda la propuesta o ninguna: si algo choca con un turno ya confirmado, no cambia nada. */
     public int confirmarPropuesta() {
         List<Asignacion> propuestas = propuesta();
         if (propuestas.isEmpty())
@@ -144,12 +129,10 @@ public class Planificador {
         return propuestas.size();
     }
 
-    /** Botón "Limpiar": descarta la propuesta sin tocar lo confirmado. */
     public void descartarPropuesta() {
         datos.asignaciones.removeIf(a -> a.estado() == Asignacion.Estado.PROPUESTA);
     }
 
-    /** Avisos para la gerente: turnos sin personal completo (con el motivo de cada descarte) y falta de descanso semanal. */
     public List<String> avisos(LocalDate semana) {
         List<String> avisos = new ArrayList<>();
         for (Turno turno : turnosDeSemana(semana)) {
